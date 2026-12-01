@@ -38,9 +38,16 @@ describe('MailerService', () => {
   });
 
   const mailer = (from?: string) =>
-    new MailerService({ value: (key: string) => ({ mailroomUrl: url, mailroomFromAddress: from })[key] } as unknown as EnvironmentService);
+    new MailerService({
+      value: (key: string) => ({ mailroomUrl: url, mailroomFromAddress: from })[key]
+    } as unknown as EnvironmentService);
 
-  const mail = { to: 'someone@example.edu', from: 'app@example.edu', subject: 'Hello', text: 'Body' } as IMailroomEmailOutbound;
+  const mail = {
+    to: 'someone@example.edu',
+    from: 'app@example.edu',
+    subject: 'Hello',
+    text: 'Body'
+  } as IMailroomEmailOutbound;
 
   const respond = (status: number, json: unknown) =>
     (answer = (_req, _body, res) => {
@@ -68,6 +75,14 @@ describe('MailerService', () => {
 
   it('throws InternalServerErrorException on a 5xx, without retrying', async () => {
     respond(500, { message: 'down' });
+
+    await expect(mailer().sendMail({ ...mail })).rejects.toBeInstanceOf(InternalServerErrorException);
+    expect(received).toHaveLength(1);
+  });
+
+  // Mailroom answered a failed send with a success and the reason in its body until #4034; one not yet updated still does.
+  it.each([200, 201])('throws InternalServerErrorException when a %i answer reports an exception', async (status) => {
+    respond(status, { timestamp: '2026-11-30T00:00:00.000Z', exception: 'relay refused it' });
 
     await expect(mailer().sendMail({ ...mail })).rejects.toBeInstanceOf(InternalServerErrorException);
     expect(received).toHaveLength(1);

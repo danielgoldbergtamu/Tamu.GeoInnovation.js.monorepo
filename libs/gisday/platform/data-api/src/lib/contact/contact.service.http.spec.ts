@@ -76,6 +76,30 @@ describe('ContactService over HTTP', () => {
     expect(received).toHaveLength(1);
   });
 
+  // Mailroom answered a failed send with a success and the reason in its body until #4034; one not yet updated still does.
+  it.each([200, 201])('throws InternalServerErrorException when a %i answer reports an exception', async (status) => {
+    respond(status, { timestamp: '2026-11-30T00:00:00.000Z', exception: 'relay refused it' });
+
+    await expect(new ContactService().sendMessage({ ...message })).rejects.toBeInstanceOf(InternalServerErrorException);
+    expect(received).toHaveLength(1);
+  });
+
+  // The HTTP client's error holds the whole request: this application's key, the inbox and the message (#4034).
+  it('carries none of the request in what it can answer a visitor with', async () => {
+    process.env.MAILROOM_API_KEY = 'a-made-up-key';
+    respond(500, { exception: 'relay refused it' });
+
+    const failure = await new ContactService().sendMessage({ ...message }).catch((e) => e);
+
+    delete process.env.MAILROOM_API_KEY;
+
+    const answer = JSON.stringify(failure.getResponse());
+
+    for (const secret of ['a-made-up-key', 'gisday@example.edu', 'visitor@example.edu', '127.0.0.1']) {
+      expect(answer).not.toContain(secret);
+    }
+  });
+
   // A mailroom that never answers held the request open for ever (#2277).
   it('gives up after the mail timeout, as a 504 the API can answer with', async () => {
     process.env.MAILROOM_TIMEOUT_MS = '300';

@@ -5,6 +5,7 @@ import got from 'got';
 import { EnvironmentService } from '@tamu-gisc/common/nest/environment';
 import { IMailroomEmailOutbound } from '@tamu-gisc/mailroom/common';
 
+import { mailroomAccepted } from '../mailroom-answer';
 import { isMailroomTimeout, mailroomRequestOptions } from '../mailroom-timeout';
 
 @Injectable()
@@ -27,6 +28,7 @@ export class MailerService {
         ...mailroomRequestOptions()
       })
       .json()
+      .then(mailroomAccepted)
       .catch((e) => {
         Logger.error('Failed to send email: ' + e.message, 'MailerService');
 

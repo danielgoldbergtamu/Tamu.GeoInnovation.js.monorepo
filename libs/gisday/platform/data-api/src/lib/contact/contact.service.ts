@@ -1,8 +1,8 @@
-import { GatewayTimeoutException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { GatewayTimeoutException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 
 import got from 'got';
 
-import { isMailroomTimeout, mailroomRequestOptions } from '@tamu-gisc/common/nest/services';
+import { isMailroomTimeout, mailroomAccepted, mailroomRequestOptions } from '@tamu-gisc/common/nest/services';
 import { IMailroomEmailOutbound } from '@tamu-gisc/mailroom/common';
 
 /**
@@ -34,13 +34,19 @@ export class ContactService {
         ...mailroomRequestOptions()
       })
       .json()
+      .then(mailroomAccepted)
       .catch((e) => {
         // A mailroom that never answers is a 504, not a request held open for ever (#2277).
         if (isMailroomTimeout(e)) {
           throw new GatewayTimeoutException('Mailroom did not answer in time.');
         }
 
-        throw new InternalServerErrorException(e, 'Error sending email.');
+        // The reason goes to the log, not into the exception: the HTTP client's error holds the whole request, this
+        // application's mailroom key and the message included, and an exception's object is what a request is answered
+        // with (#4034).
+        Logger.error('Failed to send email: ' + e.message, 'ContactService');
+
+        throw new InternalServerErrorException('Error sending email.');
       });
   }
 }
