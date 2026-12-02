@@ -153,6 +153,14 @@ project", while `laptop` had an affected check killed for memory twice the same 
 once, one of them takes `CHECK_MEMORY=8g CHECK_PARALLEL=4` - **both knobs, not just the memory**, because halving the
 memory alone leaves the same eight tasks fighting over less of it (#3363).
 
+**That pairing is measured, and it stands.** On 30 November 2026 an ordinary affected set - lint and test for 34
+projects, five Angular apps built in production configuration - ran at `8g`/`4` beside a second check three times,
+with a cold Nx cache each time, and passed all three, in about 9 minutes of check time. Nothing was killed for memory
+at any setting tried, so #3622's build failure was not this. More memory bought nothing: `12g`/`4` was the slowest of
+the three configurations measured. What decides whether two checks fit is the total against Docker's 31.25 GiB, not how
+the slack is divided -
+[`docs/build-times.md`](docs/build-times.md#two-checks-sharing-one-machine-at-each-setting-3913) has the runs (#3913).
+
 **Stopping a check does not stop its container.** Killing the wrapper leaves the container running and still holding its
 full reservation, invisible unless you look for it. Find it by its **volume**, never by name or uptime, and remove only
 your own - two checks running at once give you two anonymous containers, and guessing kills someone else's run:
@@ -346,6 +354,38 @@ committing by comparing `git diff --stat` with `git diff --stat --ignore-all-spa
 disagree wildly you have rewritten endings, and should normalize before going further. The counts
 are `git ls-files --eol | awk '{print $1}' | sort | uniq -c`.
 
+## Fix the bug. Propose everything else
+
+**A bug is a thing to fix. Fix what the issue describes; that needs no permission.**
+
+Everything beyond that - measuring it, surveying for related faults, characterising a flaky one, a new check, a
+refactor, a docs page, widening the fix to a neighbouring file - **is proposed, not started.**
+
+**File the issue first, and put the whole context in it**: what you found, how you found it, what you would do,
+what it would cost, and what you ruled out. The issue is the report, so nothing has to be rediscovered from a
+chat or a mailbox report that scrolls away.
+
+**Then the proposal is one or two lines and the issue number.** Not a summary of the issue - the issue is there
+to be read. A proposal that runs to paragraphs is itself unasked work.
+
+If the bug cannot be fixed as written, say so in one line and put the alternative in the issue. Do not redefine
+it and get going.
+
+**It is a gate, not a ban.** The maintainer still wants the investigative work; he wants to see it before it
+spends anything. His words, 30 November 2026: *"I still want you to do these things, just not take them up on my
+own without me looking at them first"*, and *"the proposal to me should be one or two lines, the issue saved in
+the repo should be the report so that we do not need to rediscover the full context."*
+
+What it would have stopped that day: two `documentation` issues taken up while bugs were open; a fix for three
+maps widened to eight files plus two renames that had no fault in them; and a batch that sent a listener four
+hours to measure two bugs and argue a check's shape, which came back with no fix, no check and no pull request.
+**It binds a director hardest**, because a batch is how unasked work reaches a machine; `DIRECTOR.md` on the
+`work-mailbox` branch says the same for the machines (#4065).
+
+[#4062](https://github.com/TamuGeoInnovation/Tamu.GeoInnovation.js.monorepo/issues/4062) is the neighbouring
+correction, about the reuse rule being for building rather than for auditing; this one is about who decides that
+work beyond the stated fix happens at all.
+
 ## Fixing a bug quickly
 
 A bug the team finds should go from cause found to pull request in about fifteen minutes. On 4 October
@@ -505,6 +545,17 @@ must not be:
   every dev build.
 - **full** is the nightly GitHub run on both environments. Nobody waits on it and it clears nothing.
 
+**A passing release run clears the `dev-*` tag as well, so the quick tier is not run afterwards** (#4100).
+Release runs **every** spec, where quick runs a core plus the specs for what changed, and the two check the
+same framing routes - `run-local.sh` defaults `AGGIEMAP_SMOKE_FRAMING` to `release` for both, and only the full
+tier sets `full`. So release’s set is a strict superset of quick’s. Quick also needs a base tag to work out
+its scope, which release does not.
+
+**The reverse is false**: a passing quick run does not clear a build for production, and cannot find a map
+that broke without a release, because it only loads what changed. Quick is still the tier for every dev
+build - six to ten minutes against thirty is the whole reason it exists (#1717). What is settled is only
+that nothing is served by running it on a build a release run has already passed.
+
 Before a quick run, **say what it will run**: it prints its set, and the files it could not map to a
 test, before the first test starts. If the request does not say which tier and it is not obvious from
 the table, ask; do not default to a bigger one.
@@ -545,6 +596,20 @@ cannot be listed, so a service gated that way says where in `runTimeGate`, and o
 utilities, not styles, not test helpers. This is the maintainer's standing rule for every change, by
 anyone.
 
+**It applies while you are building or changing something, and not otherwise** (the maintainer, 30 November 2026).
+When a bug fix, a feature or a change needs a piece, look for one that already exists and extend it. It is **not** a
+brief to go looking for duplication in code the change in front of you does not touch. His words: *"I was referring
+re-use rather than rebuild to when we were building new things, not that you should do an analysis of existing code to
+recommend changes on your own that I did not ask for."*
+
+**So a consolidation nobody asked for is not work to pick up.** Noticing duplication while reading code is worth a
+line in a report; opening an issue and a pull request for it is his call, and the pass over the whole codebase is his
+own run. In November this rule was read the other way and 30 `refactor(` commits merged across 414 files, 29 of them
+from an audit whose findings nobody had asked to have fixed.
+[#4059](https://github.com/TamuGeoInnovation/Tamu.GeoInnovation.js.monorepo/issues/4059) holds that set for his
+review, and the findings not acted on are marked there - **read it before proposing a consolidation**, so nothing
+already discovered is discovered again (#4062).
+
 - **Look first, and say where you looked.** Components: `libs/ui-kits/ngx/**`. Services, pipes and
   helpers: `libs/common/**`. Map features: `libs/maps/feature/**`. Styles: `libs/sass/` and the app's
   global `styles.scss`. Smoke-suite helpers: the shared modules in `test/smoke/aggiemap/`. **Behaviour
@@ -561,13 +626,27 @@ anyone.
 - **Follow the patterns already in the repository**: how definitions declare things (for example,
   the per-choice `mapView` used by the event maps), how modules are wired, how tests are written.
   A new way of doing something the repository already does needs a reason in the pull request.
-- **A behaviour copied between definition files is a one-off too.** This rule reads as being about
-  shared libraries, and a definition file is not a library - which is how **game-day refresh came to
-  be written three times**: `lotsNative()` in football's definitions, a separate `gameDayNative()` in
-  men's basketball, and `athleticsDevelopmentSource`, the shared helper, unable to express a refresh
-  at all. Nobody broke this rule knowingly. Each copy read as reasonable; only the set was wrong, and
-  it surfaced only when a fourth map was asked for the same thing. #2581 made it one switch on
-  `EventConfiguration`; #2591 is the sweep for whatever else reads like this.
+- **Map definitions are data, not code. Never consolidate them.** Each map's definition declares every field it
+  has, with its own values, and depends on **no other map** and on **no function that holds values**.
+  **Repetition between definitions is the intended form, not a defect**: these files are the field superset a
+  UI-based map builder will be generated from, so a field that is not written down in a map's own file is a field
+  the builder cannot offer.
+  - **This overrides "Reuse before building" inside `libs/ts/events/ngx/src/lib/definitions/`.** Do not propose a
+    factory, a generator, a shared base or a helper that supplies values there - not as a bug fix, not as a
+    tidy-up, not when a new map is added, and not when asked to reduce duplication. A shared **template** here
+    means a shape every file conforms to, not code they call.
+  - **A behaviour genuinely common to several maps becomes a declared field** that each map sets for itself.
+    Game-day refresh really was written three times - `lotsNative()` in football's definitions, a separate
+    `gameDayNative()` in men's basketball - and #2581 making it one switch on `EventConfiguration` was the
+    right fix, because a field is something each map states for itself. What #2587 then generalised from it,
+    that definition files should be folded together, is what this replaces, and #2591's sweep is closed
+    ([#4059](https://github.com/TamuGeoInnovation/Tamu.GeoInnovation.js.monorepo/issues/4059)).
+  - **Why a never rather than a preference**: the plan is a database-backed definition of every map in All Maps,
+    edited through a web UI. Consolidating definitions makes the field superset unknowable, and the maps already
+    folded together are being unwound ([#4067](https://github.com/TamuGeoInnovation/Tamu.GeoInnovation.js.monorepo/issues/4067), with #4069, #4070 and #4071 per family).
+    The maintainer, 30 November 2026: *"each map's definition needs to be standalone and not share code with any
+    other... If we make some of these share code, we cannot determine the superset of fields that we need to
+    include in the UI."*
 - **The tell: two pieces of code that would both need changing to fix one bug.** That is the fault,
   and it is worth looking for directly - more than any filename or folder pattern. If you are about
   to write a small helper at the top of a definition file, search the other definition files for one

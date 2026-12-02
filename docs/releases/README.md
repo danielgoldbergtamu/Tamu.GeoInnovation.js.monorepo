@@ -336,6 +336,30 @@ the layout, and why the manifest records the bundle hash as well as the tag.
 Baselines live outside the repository and are per machine. They are evidence for review, not a
 check that gates anything - nothing fails if a set is missing, and the suite is what gates a release.
 
+### 9. Refresh the framing baseline
+
+```bash
+UPDATE_FRAMING_BASELINE=1 test/smoke/aggiemap/run-local.sh production
+```
+
+`test/smoke/aggiemap/framing-baseline.json` records where every map opens **on production**, so it is only
+true of the build production is running. Any map this release reframed now opens somewhere new, and the
+baseline still has the old place.
+
+**Then empty `framingAheadOfBaseline`** in [`test/smoke/aggiemap/environments.json`](../../test/smoke/aggiemap/environments.json)
+of every route this release carried. Each entry names the issue that moved that map, and each one **fails
+its test once the map matches the baseline again**, so a stale entry cannot sit there unnoticed - that is
+the point of it, and it is what makes this step impossible to skip quietly.
+
+Review the diff before committing. A changed entry for a map this release did not touch is a production
+regression, not a refresh.
+
+**Why an allowance rather than editing the baseline when the map changes:** between merge and release the
+baseline is simply wrong for that map, and there is nowhere true to put dev's framing - writing it in would
+make the file no longer mean "where it opens on production". On 1 December 2026 nine such entries read as
+nine regressions in a dev smoke run, and cost an hour and one wrong diagnosis before the cause was found
+([#4084](https://github.com/TamuGeoInnovation/Tamu.GeoInnovation.js.monorepo/issues/4084)).
+
 ### What the tags are for
 
 A build is identified by an Azure DevOps build number, which nobody outside the pipeline can resolve.
@@ -416,8 +440,9 @@ front matter, and the collation puts it in GIS Day's file. `--check` fails an en
 and does not say which application it is ([#2835](https://github.com/TamuGeoInnovation/Tamu.GeoInnovation.js.monorepo/issues/2835)).
 
 **Still not settled.** `scripts/tag-build.sh prod` refuses a commit with no `dev-*` tag, which GIS Day
-cannot have until it has a dev site, so the 12 October release carries no `prod-*` tag and no dated notes
-file. Which commit GIS Day production runs is recorded only as a pinned `sha-` tag in the private cluster
+cannot have until it has a dev site, so a GIS Day release carries no `prod-*` tag. Its dated notes are
+`gisday-<date>.md`, from 30 November 2026 on: what merged between the build before and the new one moves there from
+`gisday-unreleased.md`. Which commit GIS Day production runs is recorded only as a pinned `sha-` tag in the private cluster
 configuration repository. Both wait on [#1525](https://github.com/TamuGeoInnovation/Tamu.GeoInnovation.js.monorepo/issues/1525).
 
 ## What belongs here

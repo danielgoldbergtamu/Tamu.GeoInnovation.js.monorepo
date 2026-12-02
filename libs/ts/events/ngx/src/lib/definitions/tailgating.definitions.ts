@@ -1,16 +1,16 @@
 import { LayerSource } from '@tamu-gisc/common/types';
 import { SearchSource, containsSearch } from '@tamu-gisc/ui-kits/ngx/search';
-import { Connections, commonLayerProps } from '@tamu-gisc/aggiemap/ngx/common';
+import { Connections } from '@tamu-gisc/aggiemap/ngx/common';
 
 import {
   AggiemapCustomMapConfiguration,
   EventConfiguration,
   SpecialEventOptions
 } from '../interfaces/special-event.interface';
-import { CONSTRUCTION_PROJECT_FIELDS } from './construction-map.definitions';
-import { FootballParkingConfiguration } from './football-parking.definitions';
 
 import { EventPopups } from '../modules/popups/popups';
+
+import esri = __esri;
 
 /**
  * The tailgating zones are a hosted feature layer in TAMU's ArcGIS Online organization, maintained
@@ -31,6 +31,9 @@ export enum TAILGATING_LAYERS {
   CONSTRUCTION = 'tailgating-construction'
 }
 
+// The five layer properties every event layer sets, declared here rather than spread from a shared object
+// (#4073): a map's definition states its own values, so a definition UI can read the field list off the
+// definitions themselves (#4067).
 const TAILGATE_ZONES_URL =
   'https://services1.arcgis.com/qr14biwnHA6Vis6l/arcgis/rest/services/TAMU_Tailgate_Zones/FeatureServer';
 
@@ -50,11 +53,13 @@ const TAILGATE_ZONES_LAYER_INDEX = {
 /**
  * The tent layers take their visible scale range from the service, so it is set in ArcGIS Pro: the
  * packed Aggie Park tents draw only once zoomed in, the scattered Simpson Drill Field tents always.
- * `commonLayerProps` fixes a range for every layer, so the tents leave its range out.
+ * So they declare the three properties that apply and no scale range. Until #4073 this copied a shared
  */
-const tentLayerProps: Partial<typeof commonLayerProps> = { ...commonLayerProps };
-delete tentLayerProps.minScale;
-delete tentLayerProps.maxScale;
+const tentLayerProps = {
+  outFields: ['*'],
+  elevationInfo: { mode: 'relative-to-ground', offset: 1 } as esri.ElevationInfoProperties,
+  popupEnabled: false
+};
 
 /**
  * A tent's popup offers "Directions To Here" (#2639), which, like every directions button, is shown only
@@ -80,7 +85,14 @@ const TAILGATING_CONSTRUCTION_PROJECTS = [
 ];
 
 const constructionPopupData: NonNullable<LayerSource['popupData']> = {
-  ...CONSTRUCTION_PROJECT_FIELDS,
+  // Declared here rather than taken from the construction map (#4071): a map's definition states its own
+  // values. These are the construction service's own project fields, the same six the construction map shows.
+  projectName: { field: 'name', collapsed: true },
+  projectNumber: { field: 'number', collapsed: true },
+  projectDescription: { field: 'description', collapsed: true },
+  startDate: { field: 'startdate', collapsed: true, format: 'date' },
+  endDate: { field: 'enddate', collapsed: true, format: 'date' },
+  owner: { field: 'owner', collapsed: true },
 
   name: '{attributes.projectName}',
   description: `<strong>Start Date:</strong> {attributes.startDate}<br><strong>End Date:</strong> {attributes.endDate}`
@@ -102,7 +114,11 @@ export const TailgatingColdLayerSources: LayerSource[] = [
     listMode: 'show',
     visible: true,
     native: {
-      ...commonLayerProps
+      outFields: ['*'],
+      minScale: 100000,
+      maxScale: 0,
+      elevationInfo: { mode: 'relative-to-ground', offset: 1 } as esri.ElevationInfoProperties,
+      popupEnabled: false
     }
   },
   {
@@ -115,7 +131,11 @@ export const TailgatingColdLayerSources: LayerSource[] = [
     listMode: 'show',
     visible: true,
     native: {
-      ...commonLayerProps
+      outFields: ['*'],
+      minScale: 100000,
+      maxScale: 0,
+      elevationInfo: { mode: 'relative-to-ground', offset: 1 } as esri.ElevationInfoProperties,
+      popupEnabled: false
     }
   },
   {
@@ -181,7 +201,11 @@ export const TailgatingColdLayerSources: LayerSource[] = [
     listMode: 'show',
     visible: true,
     native: {
-      ...commonLayerProps,
+      outFields: ['*'],
+      minScale: 100000,
+      maxScale: 0,
+      elevationInfo: { mode: 'relative-to-ground', offset: 1 } as esri.ElevationInfoProperties,
+      popupEnabled: false,
       // The circles explain themselves; a legend entry for them would only repeat the Layers list.
       legendEnabled: false
     }
@@ -273,9 +297,12 @@ export const TailgatingConfiguration: EventConfiguration = {
   applicationName: 'Football Tailgating Map',
   shortApplicationName: 'Tailgating',
   introductionText: 'Tailgating zones at Aggie Park and West Campus for',
-  // The football map's home game days, so the two maps' season-over state always agree (#1814).
-  eventDates: FootballParkingConfiguration.eventDates,
-  scheduleUrl: FootballParkingConfiguration.scheduleUrl,
+  // The 2026 home game days and the schedule link, declared here rather than read from the football parking
+  // map (#4071). They were taken from it so the two maps' season-over state always agreed (#1814); each map
+  // now states its own, so a new season has to be set in both. #4067 is why: a map's definition is the record
+  // of what that map is, and a field it does not state is a field a definition UI cannot offer.
+  eventDates: ['2026-09-05', '2026-09-12', '2026-09-19', '2026-10-03', '2026-10-17', '2026-11-14', '2026-11-27'],
+  scheduleUrl: 'https://12thman.com/sports/football/schedule',
   eventPassedWarning: {
     title: 'Football season is over',
     message: 'The tailgating zones shown are from the most recent football season.',

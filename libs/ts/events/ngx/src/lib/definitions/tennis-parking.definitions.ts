@@ -1,6 +1,6 @@
 import { LayerSource } from '@tamu-gisc/common/types';
 
-import { athleticsDevelopmentSource } from './common.definitions';
+import { EventPopups } from '../modules/popups/popups';
 import { Connections } from '@tamu-gisc/aggiemap/ngx/common';
 
 import {
@@ -24,11 +24,30 @@ export const TennisParkingDefinitions = {
   }
 };
 
-export const TennisParkingColdLayerSources: LayerSource[] = [
+/**
+ * Tennis's layers (#2143, #2606).
+ *
+ * The GIS team republished this map as a hosted view holding the event lots alone - production's "Tennis
+ * Symbols" layer is gone - and production serves that view today: measured on 30 November 2026, the service
+ * holds the one layer, `0=Tennis Event Parking Lots`.
+ *
+ * **This is the map's only source.** Until #2606 a second list sat above it, holding the lots at the old
+ * index 1, and this list was derived from it by filtering. Nothing sent that list:
+ * each layer was built with a fresh `native` block, so the old index never reached a request. With
+ * one layer left there is nothing for an index table to hold, so the index is written here.
+ *
+ * `eventUrl` resolves to the right host, because `tsgisHost` in `connections.ts` does.
+ */
+export const TennisParkingLayerSources: LayerSource[] = [
   {
     type: 'feature',
     id: TennisParkingDefinitions.PARKING.id,
-    url: TennisParkingDefinitions.PARKING.url,
+    url: `${eventUrl}/0`,
+    popupComponent: EventPopups.MarkdownPopupComponent,
+    popupData: {
+      name: 'attributes.name',
+      description: 'attributes.description'
+    },
     visible: true,
     listMode: 'show',
     native: {
@@ -36,26 +55,6 @@ export const TennisParkingColdLayerSources: LayerSource[] = [
     }
   }
 ];
-
-/**
- * Tennis on the development GIS server (#2143).
- *
- * The development view holds the event lots alone - production's "Tennis Symbols" layer is not
- * published there - so the lots move from index 1 to index 0. Derived from the production sources so
- * the popups and draw order cannot drift from them.
- */
-const tennisParkingDevelopmentIndex: Record<string, number> = {
-  [TennisParkingDefinitions.PARKING.id]: 0
-};
-
-export const TennisParking_DevelopmentLayerSources: LayerSource[] = TennisParkingColdLayerSources.filter(
-  (source) => (source as { id: string }).id in tennisParkingDevelopmentIndex
-).map((source) =>
-  athleticsDevelopmentSource({
-    id: (source as { id: string }).id,
-    url: `${eventUrl}/${tennisParkingDevelopmentIndex[(source as { id: string }).id]}`
-  })
-);
 
 export const TennisParkingConfiguration: EventConfiguration = {
   id: 'tennis-parking',
@@ -98,9 +97,10 @@ export const TennisParkingTs: AggiemapCustomMapConfiguration = {
   options: TennisParkingOptions,
   // One schema everywhere (#2453). The athletics services are being republished so that production
   // carries what development already does, and the old production columns are abandoned - so the
-  // two-schema fork this map carried is gone and every environment reads these sources. The array
-  // the old production sources lived in stays only where these are derived from it.
-  sources: TennisParking_DevelopmentLayerSources,
+  // two-schema fork this map carried is gone and every environment reads these sources. The array the
+  // old production sources lived in went with #2606: nothing sent it, and its indexes and filters had
+  // stopped matching any service.
+  sources: TennisParkingLayerSources,
   references: TENNIS_PARKING_LAYERS,
   discover: {
     id: TennisParkingConfiguration.id,

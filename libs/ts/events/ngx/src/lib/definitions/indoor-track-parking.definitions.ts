@@ -1,6 +1,6 @@
 import { LayerSource } from '@tamu-gisc/common/types';
 
-import { athleticsDevelopmentSource } from './common.definitions';
+import { EventPopups } from '../modules/popups/popups';
 import { Connections } from '@tamu-gisc/aggiemap/ngx/common';
 
 import {
@@ -42,48 +42,6 @@ export const IndoorTrackParkingDefinitions = {
   }
 };
 
-export const IndoorTrackParkingColdLayerSources: LayerSource[] = [
-  {
-    type: 'feature',
-    id: IndoorTrackParkingDefinitions.ACCESSIBLE_PARKING.id,
-    title: IndoorTrackParkingDefinitions.ACCESSIBLE_PARKING.name,
-    url: IndoorTrackParkingDefinitions.ACCESSIBLE_PARKING.url,
-    visible: true,
-    listMode: 'show',
-    // Overridden (#1992): the service's renderer, copied from Soccer and Softball's, gives its wheelchair
-    // symbol only to `Disabled,Soccer` and `Disabled,Softball`, so none of the `Disabled,TrackIndoor`
-    // spaces was drawn and the legend entry was empty. Every space the expression below selects is drawn
-    // with the service's own symbol. Remove once the service's renderer names `TrackIndoor`.
-    symbolFromServiceClass: 'Accessible Parking',
-    native: {
-      outFields: ['*'],
-      // The view holds every event's points, of every kind; only the accessible spaces belong here, and
-      // with one symbol for all of them nothing else may be selected.
-      definitionExpression: `event = 'TrackIndoor' AND type IN ('Accessible', 'Disabled')`
-    }
-  } as unknown as LayerSource,
-  {
-    type: 'feature',
-    id: IndoorTrackParkingDefinitions.PARKING.id,
-    url: IndoorTrackParkingDefinitions.PARKING.url,
-    visible: true,
-    listMode: 'show',
-    native: {
-      outFields: ['*']
-    }
-  },
-  {
-    type: 'feature',
-    id: IndoorTrackParkingDefinitions.BUILDING.id,
-    url: IndoorTrackParkingDefinitions.BUILDING.url,
-    visible: true,
-    listMode: 'show',
-    native: {
-      outFields: ['*']
-    }
-  }
-];
-
 /**
  * Indoor Track on the development GIS server (#2143).
  *
@@ -98,20 +56,59 @@ export const IndoorTrackParkingColdLayerSources: LayerSource[] = [
  * Derived from the production sources so the popups, definition expressions and draw order cannot
  * drift from them; only the layer indexes move.
  */
-const indoorTrackParkingDevelopmentIndex: Record<string, number> = {
+const indoorTrackParkingLayerIndex: Record<string, number> = {
   [IndoorTrackParkingDefinitions.ACCESSIBLE_PARKING.id]: 0,
   [IndoorTrackParkingDefinitions.BUILDING.id]: 1,
   [IndoorTrackParkingDefinitions.PARKING.id]: 2
 };
 
-export const IndoorTrackParking_DevelopmentLayerSources: LayerSource[] = IndoorTrackParkingColdLayerSources.filter(
-  (source) => (source as { id: string }).id in indoorTrackParkingDevelopmentIndex
-).map((source) =>
-  athleticsDevelopmentSource({
-    id: (source as { id: string }).id,
-    url: `${eventUrl}/${indoorTrackParkingDevelopmentIndex[(source as { id: string }).id]}`
-  })
-);
+export const IndoorTrackParkingLayerSources: LayerSource[] = [
+  {
+    type: 'feature',
+    id: IndoorTrackParkingDefinitions.ACCESSIBLE_PARKING.id,
+    url: `${eventUrl}/${indoorTrackParkingLayerIndex[IndoorTrackParkingDefinitions.ACCESSIBLE_PARKING.id]}`,
+    popupComponent: EventPopups.MarkdownPopupComponent,
+    popupData: {
+      name: 'attributes.name',
+      description: 'attributes.description'
+    },
+    visible: true,
+    listMode: 'show',
+    native: {
+      outFields: ['*']
+    }
+  },
+  {
+    type: 'feature',
+    id: IndoorTrackParkingDefinitions.PARKING.id,
+    url: `${eventUrl}/${indoorTrackParkingLayerIndex[IndoorTrackParkingDefinitions.PARKING.id]}`,
+    popupComponent: EventPopups.MarkdownPopupComponent,
+    popupData: {
+      name: 'attributes.name',
+      description: 'attributes.description'
+    },
+    visible: true,
+    listMode: 'show',
+    native: {
+      outFields: ['*']
+    }
+  },
+  {
+    type: 'feature',
+    id: IndoorTrackParkingDefinitions.BUILDING.id,
+    url: `${eventUrl}/${indoorTrackParkingLayerIndex[IndoorTrackParkingDefinitions.BUILDING.id]}`,
+    popupComponent: EventPopups.MarkdownPopupComponent,
+    popupData: {
+      name: 'attributes.name',
+      description: 'attributes.description'
+    },
+    visible: true,
+    listMode: 'show',
+    native: {
+      outFields: ['*']
+    }
+  }
+];
 
 export const IndoorTrackParkingConfiguration: EventConfiguration = {
   id: 'indoor-track-parking',
@@ -136,9 +133,10 @@ export const IndoorTrackParkingTs: AggiemapCustomMapConfiguration = {
   options: IndoorTrackParkingOptions,
   // One schema everywhere (#2453). The athletics services are being republished so that production
   // carries what development already does, and the old production columns are abandoned - so the
-  // two-schema fork this map carried is gone and every environment reads these sources. The array
-  // the old production sources lived in stays only where these are derived from it.
-  sources: IndoorTrackParking_DevelopmentLayerSources,
+  // two-schema fork this map carried is gone and every environment reads these sources. The array the
+  // old production sources lived in went with #2606: nothing sent it, and its indexes and filters had
+  // stopped matching any service.
+  sources: IndoorTrackParkingLayerSources,
   references: INDOOR_TRACK_PARKING_LAYERS,
   discover: {
     id: IndoorTrackParkingConfiguration.id,
