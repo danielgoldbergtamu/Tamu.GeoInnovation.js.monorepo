@@ -18,7 +18,7 @@ import { gisHostFor, smokeBaseUrl } from './gis-hosts';
  *
  * 1. `objectIdField` is one of the layer's `fields`;
  * 2. `displayField`, where one is set, is one of its `fields` (otherwise a popup title reads blank);
- * 3. `where=1=1&returnCountOnly=true`, the simplest question there is, is answered. A service can answer it with
+ * 3. `where=1=1`, the simplest question there is, is answered, asked for ids (#4147). A service can answer it with
  *    an error under a 200 status, so the body is read.
  *
  * No browser, so builder-gated maps are covered, which `map-layers.spec.ts` skips (#2467). Read-only. The
@@ -36,12 +36,12 @@ const GIS_HOST = gisHostFor(BASE_URL);
  * suppressed, not skipped.
  */
 function allowedFailures(): Record<string, string> {
-  const environments: Record<string, { baseUrl: string; allowedServiceMetadataFailures?: Record<string, string> }> = JSON.parse(
-    fs.readFileSync(path.join(__dirname, 'environments.json'), 'utf8')
-  );
+  const environments: Record<string, { baseUrl: string; allowedServiceMetadataFailures?: Record<string, string> }> =
+    JSON.parse(fs.readFileSync(path.join(__dirname, 'environments.json'), 'utf8'));
 
   return (
-    Object.values(environments).find((env) => env.baseUrl.replace(/\/$/, '') === BASE_URL)?.allowedServiceMetadataFailures ?? {}
+    Object.values(environments).find((env) => env.baseUrl.replace(/\/$/, '') === BASE_URL)?.allowedServiceMetadataFailures ??
+    {}
   );
 }
 
@@ -51,7 +51,8 @@ const RETIRED = retiredConnections();
 
 const connections = Connections(GIS_HOST) as unknown as Record<string, unknown>;
 const services = Object.entries(connections).filter(
-  (entry): entry is [string, string] => typeof entry[1] === 'string' && /^https?:\/\/.*\/(Feature|Map)Server(\/\d+)?$/.test(entry[1])
+  (entry): entry is [string, string] =>
+    typeof entry[1] === 'string' && /^https?:\/\/.*\/(Feature|Map)Server(\/\d+)?$/.test(entry[1])
 );
 
 const layer = (overrides: Partial<LayerMetadata>): LayerMetadata => ({
@@ -88,7 +89,9 @@ test.describe(`a service describes itself consistently (${GIS_HOST})`, () => {
   test('the count query fails on an error body, a bad status or no count, and passes on a count', () => {
     const error = { code: 500, message: 'JSONObject["objectid_1"] not found.' };
 
-    expect(countQueryProblem({ ok: true, status: 200, body: { error } })?.message).toContain('error 500: JSONObject["objectid_1"] not found.');
+    expect(countQueryProblem({ ok: true, status: 200, body: { error } })?.message).toContain(
+      'error 500: JSONObject["objectid_1"] not found.'
+    );
     expect(countQueryProblem({ ok: false, status: 503, body: null })?.message).toContain('HTTP 503');
     expect(countQueryProblem({ ok: true, status: 200, body: {} })?.message).toContain('no count');
     expect(countQueryProblem({ ok: true, status: 200, body: { count: 0 } })).toBeNull();
@@ -101,7 +104,9 @@ test.describe(`a service describes itself consistently (${GIS_HOST})`, () => {
   });
 
   for (const [name, url] of services) {
-    test(`${name}: every layer's objectIdField and displayField are its fields, and it answers a count`, async ({ request }) => {
+    test(`${name}: every layer's objectIdField and displayField are its fields, and it answers a count`, async ({
+      request
+    }) => {
       const retiredIn = RETIRED.get(name);
 
       test.skip(retiredIn !== undefined, `used only by retired maps: ${retiredIn?.join(', ')}`);
@@ -171,7 +176,7 @@ test.describe('askCount', () => {
   };
 
   test('asks again once after a refusal, and takes the second answer', async () => {
-    const fake = server(refusal, { count: 61 });
+    const fake = server(refusal, { objectIds: Array.from({ length: 61 }, (_, i) => i + 1) });
     const answer = await askCount(fake, 'https://gis.example/MapServer/48', async () => undefined);
 
     expect(answer.body).toEqual({ count: 61 });
@@ -197,7 +202,7 @@ test.describe('askCount', () => {
           throw new Error('apiRequestContext.get: Timeout 30000ms exceeded.');
         }
 
-        return { ok: () => true, status: () => 200, json: async () => ({ count: 7 }) };
+        return { ok: () => true, status: () => 200, json: async () => ({ objectIds: [1, 2, 3, 4, 5, 6, 7] }) };
       }
     } as unknown as Parameters<typeof askCount>[0];
 
@@ -213,8 +218,34 @@ test.describe('askCount', () => {
     await expect(askCount(slowAlways, 'https://gis.example/MapServer/19', async () => undefined)).rejects.toThrow(/Timeout/);
   });
 
+  test('counts by ids, so a service that answers a count with a wrong 0 still reads its true number (#4147)', async () => {
+    // TS_Events/RetireeParking/MapServer/0 on 8 December 2026: `returnCountOnly` said 0 seven times in thirty, while
+    // its 44 ids came back every time.
+    const ids = Array.from({ length: 44 }, (_, i) => i + 1);
+    const asked: Array<Record<string, string>> = [];
+    const retiree = {
+      get: async (_url: string, options?: { params?: Record<string, string> }) => {
+        const params = options?.params ?? {};
+        asked.push(params);
+
+        const body = params['returnCountOnly'] === 'true' ? { count: 0 } : { objectIdFieldName: 'OBJECTID', objectIds: ids };
+
+        return { ok: () => true, status: () => 200, json: async () => body };
+      }
+    } as unknown as Parameters<typeof askCount>[0];
+
+    const answer = await askCount(
+      retiree,
+      'https://gis.example/TS_Events/RetireeParking/MapServer/0',
+      async () => undefined
+    );
+
+    expect(answer.body).toEqual({ count: 44 });
+    expect(asked.map((params) => params['returnCountOnly'])).not.toContain('true');
+  });
+
   test('does not ask again for any other answer', async () => {
-    const fake = server({ error: { code: 400, message: "Invalid or missing input parameters." } });
+    const fake = server({ error: { code: 400, message: 'Invalid or missing input parameters.' } });
 
     await askCount(fake, 'https://gis.example/MapServer/2', async () => undefined);
     expect(fake.asked).toHaveLength(1);

@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
+import { featureCountAnswer, featureCountParams } from '../../../libs/common/utils/database/src/lib/feature-count';
 
 /** What a layer's own metadata says, the part the consistency checks read. */
 export interface LayerMetadata {
@@ -55,7 +56,11 @@ export function serviceLayers(request: APIRequestContext, url: string): Promise<
           layerUrls.map(async (layerUrl) => ({
             url: layerUrl,
             id: Number(layerUrl.split('/').pop()),
-            metadata: (await (await request.get(`${layerUrl}?f=json`, { timeout: 30_000 })).json().catch(() => null)) as LayerMetadata | null
+            metadata: (await (
+              await request.get(`${layerUrl}?f=json`, { timeout: 30_000 })
+            )
+              .json()
+              .catch(() => null)) as LayerMetadata | null
           }))
         );
       })()
@@ -99,15 +104,18 @@ export function countQueryProblem(response: { ok: boolean; status: number; body:
   const body = response.body as { count?: unknown; error?: { code?: number; message?: string } } | null;
 
   if (body?.error) {
-    return { check: 'countQuery', message: `where=1=1&returnCountOnly=true returned error ${body.error.code}: ${body.error.message}` };
+    return {
+      check: 'countQuery',
+      message: `where=1=1&returnIdsOnly=true returned error ${body.error.code}: ${body.error.message}`
+    };
   }
 
   if (!response.ok) {
-    return { check: 'countQuery', message: `where=1=1&returnCountOnly=true returned HTTP ${response.status}` };
+    return { check: 'countQuery', message: `where=1=1&returnIdsOnly=true returned HTTP ${response.status}` };
   }
 
   if (typeof body?.count !== 'number') {
-    return { check: 'countQuery', message: 'where=1=1&returnCountOnly=true returned no count' };
+    return { check: 'countQuery', message: 'where=1=1&returnIdsOnly=true returned no count' };
   }
 
   return null;
@@ -136,7 +144,8 @@ export async function askCount(
 
     try {
       response = await request.get(`${layer}/query`, {
-        params: { where: '1=1', returnCountOnly: 'true', f: 'json' },
+        // Counted by ids, not `returnCountOnly`, which some services answer with a wrong 0 (#4147).
+        params: featureCountParams('1=1'),
         timeout: 30_000,
         failOnStatusCode: false
       });
@@ -149,7 +158,11 @@ export async function askCount(
       continue;
     }
 
-    const answer = { ok: response.ok(), status: response.status(), body: await response.json().catch(() => null) };
+    const answer = {
+      ok: response.ok(),
+      status: response.status(),
+      body: featureCountAnswer(await response.json().catch(() => null))
+    };
     const message = (answer.body as { error?: { message?: string } } | null)?.error?.message ?? '';
 
     if (attempt >= 2 || !COUNT_REFUSAL.test(message)) {
@@ -157,5 +170,25 @@ export async function askCount(
     }
 
     await pause(2_000);
+  }
+}
+
+/**
+ * How many of `layer`'s features match `where`, or null when the service will not say. Counted by ids, as every count
+ * in this suite is: `returnCountOnly` is answered with a wrong 0 about one time in seven by some of Transportation's
+ * production services, which nothing downstream could tell from an empty layer (#4147).
+ */
+export async function countWhere(
+  request: Pick<APIRequestContext, 'get'>,
+  layer: string,
+  where: string
+): Promise<number | null> {
+  try {
+    const response = await request.get(`${layer}/query`, { params: featureCountParams(where), timeout: 30_000 });
+    const answer = featureCountAnswer(await response.json()) as { count?: unknown };
+
+    return typeof answer?.count === 'number' ? answer.count : null;
+  } catch {
+    return null;
   }
 }

@@ -4,6 +4,7 @@ import * as path from 'path';
 
 // connections.ts has no imports, so it loads without the Angular dependency graph (see services.spec.ts).
 import { Connections } from '../../../libs/aggiemap/ngx/common/src/lib/connections';
+import { featureCountAnswer, featureCountParams } from '../../../libs/common/utils/database/src/lib/feature-count';
 import { expect, test } from './fixtures';
 import { blockAnalytics } from './analytics';
 import { developmentSectionsVisible } from './development-only';
@@ -538,15 +539,15 @@ test.describe('search sources on the main map', () => {
     const limit = Number(resultRecordCount);
     expect(Number.isFinite(limit), `resultRecordCount read as "${resultRecordCount}"`).toBe(true);
 
-    const url = new URL(`${connections.buildingsUrl}/query`);
-    url.searchParams.set('where', fixedWhere as string);
-    url.searchParams.set('returnCountOnly', 'true');
-    url.searchParams.set('f', 'json');
+    // Counted by ids, not `returnCountOnly`, which some services answer with a wrong 0 (#4147).
+    const url = new URL(
+      `${connections.buildingsUrl}/query?${new URLSearchParams(featureCountParams(fixedWhere as string))}`
+    );
 
     const response = await request.get(url.toString());
     expect(response.ok(), `${url.toString()} answered ${response.status()}`).toBe(true);
 
-    const body = (await response.json()) as { count?: number; error?: { message?: string } };
+    const body = featureCountAnswer(await response.json()) as { count?: number; error?: { message?: string } };
     expect(body.error?.message, `the garage count query failed: ${body.error?.message}`).toBeUndefined();
     expect(typeof body.count, 'the service did not answer with a count').toBe('number');
 

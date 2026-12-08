@@ -4,6 +4,7 @@ import esri = __esri;
 // a runtime cycle between the two modules.
 import type { MapServiceInstance } from './map.service';
 import { publishesDefaultSymbology, symbologySourceOf } from './portal-symbology';
+import { countObjectIds } from '@tamu-gisc/common/utils/database';
 
 /**
  * Read-only view of one layer's health, as reported to automated tests.
@@ -540,14 +541,16 @@ function readLoadError(layer: esri.Layer): string | null {
  * exactly the kind of incidental variation that makes a scheduled suite flaky.
  */
 async function countFeatures(layer: esri.Layer): Promise<{ count: number | null; error: string | null }> {
-  const queryable = layer as unknown as { queryFeatureCount?: () => Promise<number> };
+  // By ids, not `queryFeatureCount`: that sends `returnCountOnly`, which some of Transportation's production services
+  // answer with a wrong 0 about one time in seven, and the smoke suite read that as a layer with no data (#4147).
+  const queryable = layer as unknown as { queryObjectIds?: () => Promise<number[] | null> };
 
-  if (typeof queryable.queryFeatureCount !== 'function') {
+  if (typeof queryable.queryObjectIds !== 'function') {
     return { count: null, error: null };
   }
 
   try {
-    return { count: await queryable.queryFeatureCount(), error: null };
+    return { count: countObjectIds(await queryable.queryObjectIds()), error: null };
   } catch (error) {
     // Still not reported as `error`, which stays reserved for load failures: the layer did load. But
     // it is reported, rather than becoming an indistinguishable `null` -- see `featureCountError`.

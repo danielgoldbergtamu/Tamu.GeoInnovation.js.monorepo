@@ -91,7 +91,7 @@ describe('map probe', () => {
                   type: 'feature',
                   visible: true,
                   loaded: true,
-                  queryFeatureCount: () => Promise.reject(new Error('Failed to execute query.'))
+                  queryObjectIds: () => Promise.reject(new Error('Failed to execute query.'))
                 },
                 {
                   id: 'buildings',
@@ -99,7 +99,7 @@ describe('map probe', () => {
                   type: 'feature',
                   visible: true,
                   loaded: true,
-                  queryFeatureCount: () => Promise.resolve(1003)
+                  queryObjectIds: () => Promise.resolve(Array.from({ length: 1003 }, (_, i) => i + 1))
                 },
                 // A tile layer has no features to count. This is the case that must stay `null` on
                 // both fields, or the suite would start failing every healthy basemap.
@@ -134,6 +134,43 @@ describe('map probe', () => {
 
       // Not applicable, and it must not look like a failure.
       expect(of('base-map')).toMatchObject({ featureCount: null, featureCountError: null });
+    });
+
+    /**
+     * Retiree Parking's lots on production, 8 December 2026: a count said 0 seven times in thirty while its 44 ids came
+     * back every time, so the smoke suite read a healthy layer as one with no data (#4147).
+     */
+    it("counts a layer's features by its ids, not by a count that can come back 0", async () => {
+      registerMapProbe(
+        {
+          map: {
+            allLayers: {
+              toArray: () => [
+                {
+                  id: 'retiree-parking',
+                  title: 'Retiree Parking',
+                  type: 'feature',
+                  visible: true,
+                  loaded: true,
+                  queryFeatureCount: () => Promise.resolve(0),
+                  queryObjectIds: () => Promise.resolve(Array.from({ length: 44 }, (_, i) => i + 1))
+                }
+              ]
+            }
+          },
+          view: { ready: true }
+        } as unknown as Parameters<typeof registerMapProbe>[0],
+        owner
+      );
+
+      const probe = (
+        window as unknown as Record<
+          string,
+          { snapshot: () => Promise<{ layers: { id: string; featureCount: number | null }[] }> }
+        >
+      )[MAP_PROBE_GLOBAL];
+
+      expect((await probe.snapshot()).layers.find((layer) => layer.id === 'retiree-parking')?.featureCount).toBe(44);
     });
 
     it("reports a graphics layer's graphics by type, and null for other layers (#1174)", async () => {
@@ -196,7 +233,7 @@ describe('map probe', () => {
         visible: true,
         loaded: true,
         sourceJSON: { name: 'University Building' },
-        queryFeatureCount: () => Promise.resolve(8)
+        queryObjectIds: () => Promise.resolve(Array.from({ length: 8 }, (_, i) => i + 1))
       };
 
       registerMapProbe(
@@ -211,7 +248,7 @@ describe('map probe', () => {
                   visible: true,
                   loaded: true,
                   sourceJSON: { name: 'Soccer Event Parking Lots' },
-                  queryFeatureCount: () => Promise.resolve(9)
+                  queryObjectIds: () => Promise.resolve(Array.from({ length: 9 }, (_, i) => i + 1))
                 },
                 {
                   id: 'muster-parking',
