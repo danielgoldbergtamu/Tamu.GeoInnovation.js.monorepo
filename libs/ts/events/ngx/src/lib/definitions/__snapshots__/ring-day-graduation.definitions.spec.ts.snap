@@ -458,6 +458,8 @@ exports[`Fall Commencement > exports GraduationFallEventTs as it always has 1`] 
       "transportation",
     ],
     "name": "Fall Commencement Ceremony",
+    "quickLinkOrder": 8,
+    "showInQuickLinks": true,
     "source": "internal",
     "type": "event",
   },
