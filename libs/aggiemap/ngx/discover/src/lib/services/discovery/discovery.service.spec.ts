@@ -223,7 +223,10 @@ describe('DiscoveryService', () => {
       'Accessible Parking',
       'Timed Parking',
       'Night / Weekend',
-      'Break / Summer'
+      'Break / Summer',
+      // Eighth so the block's two columns balance at four each (#4175). Seasonal, unlike every other entry:
+      // #4176 is the dated reminder to move it to Spring after 12 December 2026.
+      'Fall Commencement Ceremony'
     ];
 
     it('lists every quick link in its declared order, Micromobility first', () => {
@@ -232,8 +235,11 @@ describe('DiscoveryService', () => {
 
     /**
      * The numbers themselves, not just the result: an entry with no `quickLinkOrder`, or one sharing a
-     * number with another, lands in the fallback group at the end of the list. With seven entries that is
+     * number with another, lands in the fallback group at the end of the list. With eight entries that is
      * invisible in the order above whenever the clash happens to sort the same way.
+     *
+     * The count also has to stay **even**, or the block's two columns leave a half-empty last row - which is the
+     * whole of #4175. A ninth entry added with no tenth is a visible regression, and this is where it shows.
      */
     it('gives each quick link a number of its own, so none falls back to the end of the list', () => {
       const orders = service
@@ -241,9 +247,10 @@ describe('DiscoveryService', () => {
         .filter((app) => app.showInQuickLinks === true)
         .map((app) => app.quickLinkOrder);
 
-      // Sorted, because this list is in definition order: what is asserted is that the seven numbers are
-      // 1 to 7 with none missing, shared or absent, not which definition file comes first.
-      expect([...orders].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      // Sorted, because this list is in definition order: what is asserted is that the eight numbers are
+      // 1 to 8 with none missing, shared or absent, not which definition file comes first.
+      expect([...orders].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(orders.length % 2).toBe(0);
     });
   });
 });
