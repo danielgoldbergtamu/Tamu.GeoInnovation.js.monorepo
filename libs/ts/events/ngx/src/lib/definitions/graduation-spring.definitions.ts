@@ -174,6 +174,16 @@ export const GraduationSpringEventTs: AggiemapCustomMapConfiguration = {
     source: 'internal',
     type: 'event',
     columnKey: 'spring',
-    keywords: ['graduation', 'commencement', 'parking', 'transportation']
+    keywords: ['graduation', 'commencement', 'parking', 'transportation'],
+
+    // Eighth in the Quick Links block, which renders in two columns filling row by row, so eight is four to a column
+    // (#4175). Moved here from `graduation-fall.definitions.ts` once Fall 2026's ceremonies, 11 and 12 December, had
+    // passed (#4176).
+    //
+    // THIS ONE IS SEASONAL, AND IT IS THE ONLY SEASONAL ENTRY IN THAT BLOCK. Once `GRADUATION_DATES` above have passed
+    // it is a prominent link, on All Maps and on every category page, to an event that has happened, and nothing in the
+    // repository notices a commencement date passing (#2754). Move it back to Fall after the spring ceremonies.
+    showInQuickLinks: true,
+    quickLinkOrder: 8
   }
 };

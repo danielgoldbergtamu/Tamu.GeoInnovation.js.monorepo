@@ -224,9 +224,9 @@ describe('DiscoveryService', () => {
       'Timed Parking',
       'Night / Weekend',
       'Break / Summer',
-      // Eighth so the block's two columns balance at four each (#4175). Seasonal, unlike every other entry:
-      // #4176 is the dated reminder to move it to Spring after 12 December 2026.
-      'Fall Commencement Ceremony'
+      // Eighth so the block's two columns balance at four each (#4175). Seasonal, unlike every other entry: it moved
+      // from Fall to Spring once Fall 2026's ceremonies (11 and 12 December) had passed (#4176).
+      'Spring Commencement Ceremony'
     ];
 
     it('lists every quick link in its declared order, Micromobility first', () => {
